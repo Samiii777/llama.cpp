@@ -4785,7 +4785,10 @@ static void ggml_backend_cuda_device_get_memory(ggml_backend_dev_t dev, size_t *
         long free_swap_kb = 0;
 
         if (ggml_backend_cuda_get_available_uma_memory(&available_memory_kb, &free_swap_kb) && available_memory_kb > 0) {
-            *free = (size_t)available_memory_kb * 1024;
+            // some integrated GPUs have a dedicated memory carveout that is not part of the host's
+            // available memory (e.g. Strix Halo), so only ever raise the driver-reported values
+            *free  = std::max(*free, (size_t)available_memory_kb * 1024);
+            *total = std::max(*total, *free);
         } else {
             GGML_LOG_ERROR("%s: /proc/meminfo reading failed, using cudaMemGetInfo\n", __func__);
         }
