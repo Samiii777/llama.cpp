@@ -1857,11 +1857,11 @@ void ggml_metal_buffer_set_tensor(ggml_metal_buffer_t buf, struct ggml_tensor * 
 
     @autoreleasepool {
         // src
-        void * data_ptr = (void *)(uintptr_t) data; // "const cast" the src data
-        id<MTLBuffer> buf_src = [buf->dev->mtl_device newBufferWithBytesNoCopy:data_ptr
-                                                               length:size
-                                                              options:MTLResourceStorageModeShared
-                                                          deallocator:nil];
+        // note: cannot use newBufferWithBytesNoCopy here - it requires the pointer to be page-aligned,
+        //       which is not guaranteed for the data provided by the caller
+        id<MTLBuffer> buf_src = [buf->dev->mtl_device newBufferWithBytes:data
+                                                                 length:size
+                                                                options:MTLResourceStorageModeShared];
 
         GGML_ASSERT(buf_src);
 
@@ -1915,10 +1915,10 @@ void ggml_metal_buffer_get_tensor(ggml_metal_buffer_t buf, const struct ggml_ten
         bid_src.offs += offset;
 
         // dst
-        id<MTLBuffer> buf_dst = [buf->dev->mtl_device newBufferWithBytesNoCopy:data
-                                                               length:size
-                                                              options:MTLResourceStorageModeShared
-                                                          deallocator:nil];
+        // note: cannot use newBufferWithBytesNoCopy here - it requires the pointer to be page-aligned,
+        //       which is not guaranteed for the data provided by the caller
+        id<MTLBuffer> buf_dst = [buf->dev->mtl_device newBufferWithLength:size
+                                                                 options:MTLResourceStorageModeShared];
 
         GGML_ASSERT(buf_dst);
 
@@ -1938,6 +1938,8 @@ void ggml_metal_buffer_get_tensor(ggml_metal_buffer_t buf, const struct ggml_ten
 
         [cmd_buf commit];
         [cmd_buf waitUntilCompleted];
+
+        memcpy(data, [buf_dst contents], size);
     }
 }
 
