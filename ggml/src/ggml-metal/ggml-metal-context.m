@@ -351,10 +351,10 @@ void ggml_metal_set_tensor_async(ggml_metal_t ctx, struct ggml_tensor * tensor, 
 void ggml_metal_get_tensor_async(ggml_metal_t ctx, const struct ggml_tensor * tensor, void * data, size_t offset, size_t size) {
     @autoreleasepool {
         id<MTLDevice> device = ggml_metal_device_get_obj(ctx->dev);
-        id<MTLBuffer> buf_dst = [device newBufferWithBytesNoCopy:data
-                                                          length:size
-                                                         options:MTLResourceStorageModeShared
-                                                     deallocator:nil];
+        // note: cannot use newBufferWithBytesNoCopy here - it requires the pointer to be page-aligned,
+        //       which is not guaranteed for the data provided by the caller
+        id<MTLBuffer> buf_dst = [device newBufferWithLength:size
+                                                   options:MTLResourceStorageModeShared];
 
         GGML_ASSERT(buf_dst);
 
@@ -378,8 +378,16 @@ void ggml_metal_get_tensor_async(ggml_metal_t ctx, const struct ggml_tensor * te
                            size:size];
 
         [encoder endEncoding];
+
+        [cmd_buf addCompletedHandler:^(id<MTLCommandBuffer> unused) {
+            GGML_UNUSED(unused);
+
+            memcpy(data, [buf_dst contents], size);
+
+            [buf_dst release];
+        }];
+
         [cmd_buf commit];
-        [buf_dst release];
 
         // do not wait here for completion
         //[cmd_buf waitUntilCompleted];
